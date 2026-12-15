@@ -20,6 +20,7 @@ function itemCalc(it,U){
  const sq=it.reg-u.q;return {regV:it.reg*it.pu,empV:u.q*it.pu,saldoQ:sq,saldoV:sq*it.pu,empQ:u.q,pct:u.q/it.reg}
 }
 function ataCalc(a,U){let r=0,e=0,s=0,low=0,neg=0;a.itens.forEach(it=>{const c=itemCalc(it,U);r+=c.regV;e+=c.empV;s+=c.saldoV;if(c.saldoQ!=null&&c.saldoQ<0)neg++;else if(c.pct>=.8&&c.saldoV>0)low++});return {regV:r,empV:e,saldoV:s,pct:r?e/r:0,low,neg,dv:dias(a.vig)}}
+function fora(a){return /vencid|cancel|esgot/i.test(a.situacao||'')||(a.vig&&dias(a.vig)<0)}
 function empValor(e){return e.linhas.reduce((s,l)=>s+l.q*l.pu,0)}
 function empAta(e){const s=new Set(e.linhas.filter(l=>l.item).map(l=>ITEM[l.item].ata));return [...s]}
 function nucleo(x){return (String(x).match(/\d{3,}/)||[''])[0]}
@@ -30,7 +31,7 @@ const ABERTA=c=>!['Pago','Cancelada'].includes(c.status);
 function alertas(){
  const U=uso(),A=[];
  D.atas.forEach(a=>{const c=ataCalc(a,U);
-  if(c.dv!=null&&c.dv<=120&&c.saldoV>0)A.push({n:c.dv<=60?'bad':'warn',t:`${org(a.org)}: ${a.num} vence em ${c.dv} dias com ${brl(c.saldoV)} de saldo`,m:'Vencimento da ata · ofereça o saldo ao órgão',go:()=>openAta(a.id)});
+  if(!fora(a)&&c.dv!=null&&c.dv>=0&&c.dv<=120&&c.saldoV>0)A.push({n:c.dv<=60?'bad':'warn',t:`${org(a.org)}: ${a.num} vence em ${c.dv} dias com ${brl(c.saldoV)} de saldo`,m:'Vencimento da ata · ofereça o saldo ao órgão',go:()=>openAta(a.id)});
   if(a.vig==null)A.push({n:'info',t:`${org(a.org)}: ${a.pe} sem vigência cadastrada`,m:'Cadastro incompleto · confira na ata',go:()=>openAta(a.id)});
   a.itens.forEach(it=>{const ic=itemCalc(it,U);
    if(ic.saldoQ!=null&&ic.saldoQ<0)A.push({n:'bad',t:`${org(a.org)}: item ${it.n} estourou o saldo em ${nf(-ic.saldoQ)} ${it.unid}`,m:'Saldo estourado',go:()=>openAta(a.id)});
@@ -63,16 +64,16 @@ $('role').onchange=e=>{if(USER.papel!=='lic')return;state.role=e.target.value;if
 
 /* ---------- Painel ---------- */
 function painel(){
- const U=uso();let saldo=0,ativas=0;D.atas.forEach(a=>{const c=ataCalc(a,U);saldo+=c.saldoV;if(c.saldoV>0)ativas++});
+ const U=uso();let saldo=0,ativas=0,conf=0;D.atas.forEach(a=>{const c=ataCalc(a,U);if(a.situacao==='Vigente'){saldo+=c.saldoV;if(c.saldoV>0)ativas++}else if(!fora(a))conf+=c.saldoV});
  const naoEnt=D.empenhos.filter(e=>e.entrega==='Pendente'||e.entrega==='Parcial');
  const cob=D.cobrancas.filter(c=>ABERTA(c)&&c.valor);
  const A=alertas();
- const porOrg={};D.atas.forEach(a=>{porOrg[a.org]=(porOrg[a.org]||0)+ataCalc(a,U).saldoV});
+ const porOrg={};D.atas.filter(a=>!fora(a)).forEach(a=>{porOrg[a.org]=(porOrg[a.org]||0)+ataCalc(a,U).saldoV});
  const ord=Object.entries(porOrg).filter(x=>x[1]>0.005).sort((a,b)=>b[1]-a[1]);const mx=ord.length?ord[0][1]:1;
  const show=A.slice(0,9);
  $('main').innerHTML=`<h1>Olá, ${esc(USER.nome)}</h1><p class="sub">Resumo de ${dtf(D.hoje)} · atas, empenhos e cobranças da MEDESTETIC</p>
  <div class="kpis">
-  <div class="kpi"><div class="l">Saldo a vender nas atas</div><div class="v">${brl(saldo)}</div><div class="s">${ativas} atas com saldo</div></div>
+  <div class="kpi"><div class="l">Saldo em atas vigentes</div><div class="v">${brl(saldo)}</div><div class="s">${ativas} atas com saldo · + ${brl(conf)} com vigência a confirmar</div></div>
   <div class="kpi"><div class="l">Empenhos não entregues</div><div class="v">${naoEnt.length}</div><div class="s">${brl(naoEnt.reduce((s,e)=>s+empValor(e),0))} · ${D.empenhos.filter(e=>e.entrega==='A confirmar').length} a confirmar</div></div>
   <div class="kpi"><div class="l">Cobranças em aberto</div><div class="v">${brl(cob.reduce((s,c)=>s+(c.valor||0),0))}</div><div class="s">${cob.length} cobranças sem pagamento</div></div>
   <div class="kpi"><div class="l">Avisos de saldo enviados</div><div class="v">${D.emails.filter(m=>m.tipo.startsWith('Aviso')).length}</div><div class="s">aguardando pedido dos órgãos</div></div>
@@ -83,7 +84,7 @@ function painel(){
    ${show.map((a,i)=>`<div class="alert a-${a.n}" data-i="${i}"><div class="ic">${a.n==='bad'?'!':a.n==='warn'?'▲':'i'}</div><div><b>${esc(a.t)}</b><div class="m">${esc(a.m)}</div></div></div>`).join('')}
    ${A.length>show.length?`<div class="small">e mais ${A.length-show.length} avisos menores</div>`:''}
   </div>
-  <div class="card"><h2>Saldo por órgão</h2>
+  <div class="card"><h2>Saldo por órgão <span class="c">atas vigentes e a confirmar</span></h2>
    ${ord.map(([k,v])=>`<div class="hbar"><div class="t" title="${esc(org(k))}">${esc(org(k))}</div><div class="bar"><i style="width:${Math.max(1,v/mx*100)}%"></i></div><div class="num">${brl(v)}</div></div>`).join('')}
   </div>
  </div>`;
@@ -98,7 +99,7 @@ function atas(){
  $('main').innerHTML=`<h1>Atas e saldo</h1><p class="sub">Saldo calculado item por item: quantidade registrada menos o que já foi empenhado. Clique numa ata para ver os itens.</p>
  <div class="card" style="padding:6px 10px"><table><thead><tr><th>Órgão</th><th>Ata / Pregão</th><th>Vigência</th><th class="num">Registrado</th><th class="num">Empenhado</th><th class="num">Saldo</th><th>Consumo</th><th>Situação</th></tr></thead><tbody>
  ${L.map(a=>{const c=ataCalc(a,U);const dv=c.dv;
-  let st=/cancel/i.test(a.situacao||'')?'<span class="pill p-bad">Cancelada</span>':c.neg?'<span class="pill p-bad">Saldo estourado</span>':dv!=null&&dv<=120?'<span class="pill p-warn">Vence em '+dv+' dias</span>':a.vig==null?'<span class="pill p-mut">Sem vigência</span>':c.low?'<span class="pill p-warn">Item com saldo baixo</span>':c.empV===0?'<span class="pill p-info">Sem pedidos ainda</span>':'<span class="pill p-ok">Em andamento</span>';
+  let st=/cancel/i.test(a.situacao||'')?'<span class="pill p-bad">Cancelada</span>':/esgot/i.test(a.situacao||'')?'<span class="pill p-mut">Esgotada</span>':fora(a)?'<span class="pill p-mut">Vencida</span>':c.neg?'<span class="pill p-bad">Saldo estourado</span>':dv!=null&&dv<=120?'<span class="pill p-warn">Vence em '+dv+' dias</span>':a.vig==null?'<span class="pill p-mut">Sem vigência</span>':c.low?'<span class="pill p-warn">Item com saldo baixo</span>':c.empV===0?'<span class="pill p-info">Sem pedidos ainda</span>':'<span class="pill p-ok">Em andamento</span>';
   return `<tr class="click" onclick="openAta('${a.id}')"><td><b>${esc(org(a.org))}</b>${a.participantes?`<div class="small">+ ${a.participantes.length-1} órgão participante</div>`:''}</td><td>${esc(a.num)}<div class="small">${esc(a.pe)}</div></td><td>${dtf(a.vig)}${a.vigAprox?' <span class="small">(aprox.)</span>':''}<div class="small">${dv!=null?dv+' dias':''}</div></td><td class="num">${brl(c.regV)}</td><td class="num">${brl(c.empV)}</td><td class="num"><b>${brl(c.saldoV)}</b></td><td><div class="bar ${c.pct>=.8?'w':''}"><i style="width:${Math.min(100,c.pct*100)}%"></i></div><div class="small">${Math.round(c.pct*100)}% usado</div></td><td>${st}</td></tr>`}).join('')}
  </tbody></table></div>`;
 }
