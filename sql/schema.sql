@@ -280,3 +280,35 @@ do $$ begin
   begin alter publication supabase_realtime add table public.licitacoes; exception when others then null; end;
   begin alter publication supabase_realtime add table public.empenhos; exception when others then null; end;
 end $$;
+
+-- ---------- Documentos anexados (atas, contratos, empenhos, licitações, cobranças) ----------
+create table if not exists public.documentos (
+  id           uuid primary key default gen_random_uuid(),
+  tipo         text not null check (tipo in ('ata','empenho','licitacao','cobranca')),
+  ref_id       text not null,
+  nome         text not null,
+  caminho      text not null unique,
+  tamanho      bigint,
+  enviado_por  text default (auth.jwt() ->> 'email'),
+  enviado_em   timestamptz not null default now()
+);
+create index if not exists documentos_ref on public.documentos(tipo, ref_id);
+alter table public.documentos enable row level security;
+drop policy if exists ler on public.documentos;
+create policy ler on public.documentos for select to authenticated using (public.eh_equipe());
+drop policy if exists escrever on public.documentos;
+create policy escrever on public.documentos for all to authenticated using (public.pode_editar()) with check (public.pode_editar());
+drop trigger if exists hist_documentos on public.documentos;
+create trigger hist_documentos after insert or update or delete on public.documentos for each row execute function public.registra_historico();
+
+-- pasta privada no Storage
+insert into storage.buckets (id, name, public, file_size_limit)
+values ('documentos', 'documentos', false, 52428800)
+on conflict (id) do nothing;
+
+drop policy if exists "docs ler" on storage.objects;
+create policy "docs ler" on storage.objects for select to authenticated using (bucket_id = 'documentos' and public.eh_equipe());
+drop policy if exists "docs enviar" on storage.objects;
+create policy "docs enviar" on storage.objects for insert to authenticated with check (bucket_id = 'documentos' and public.pode_editar());
+drop policy if exists "docs apagar" on storage.objects;
+create policy "docs apagar" on storage.objects for delete to authenticated using (bucket_id = 'documentos' and public.pode_editar());

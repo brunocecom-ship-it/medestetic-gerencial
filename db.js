@@ -31,6 +31,7 @@ async function carregar(){
   AG=lics.map(l=>({id:l.id,data:l.data_sessao,hora:l.hora||'',org:l.orgao||'',pe:l.pregao||'',portal:l.portal||'',obj:l.objeto||'',estimado:l.estimado,status:l.status,resp:l.responsavel||'',
     prazo:l.prazo_cotacao||'',margem:+l.margem,valorRes:l.valor_ganho==null?null:+l.valor_ganho,cond:l.condicoes||[],alertas:l.alertas||[],aviso:l.aviso,arquivo:l.arquivo,itens:porLic[l.id]||[]}));
   indexar();
+  D.docs=await todas('documentos');
   const eq=await sb.from('equipe').select('*');state.equipe=eq.data||[];
 }
 function isoLocal(t){return `${t.getFullYear()}-${String(t.getMonth()+1).padStart(2,'0')}-${String(t.getDate()).padStart(2,'0')}`}

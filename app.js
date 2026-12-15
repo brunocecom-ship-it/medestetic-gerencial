@@ -100,7 +100,7 @@ function atas(){
  <div class="card" style="padding:6px 10px"><table><thead><tr><th>Órgão</th><th>Ata / Pregão</th><th>Vigência</th><th class="num">Registrado</th><th class="num">Empenhado</th><th class="num">Saldo</th><th>Consumo</th><th>Situação</th></tr></thead><tbody>
  ${L.map(a=>{const c=ataCalc(a,U);const dv=c.dv;
   let st=/cancel/i.test(a.situacao||'')?'<span class="pill p-bad">Cancelada</span>':/esgot/i.test(a.situacao||'')?'<span class="pill p-mut">Esgotada</span>':fora(a)?'<span class="pill p-mut">Vencida</span>':c.neg?'<span class="pill p-bad">Saldo estourado</span>':dv!=null&&dv<=120?'<span class="pill p-warn">Vence em '+dv+' dias</span>':a.vig==null?'<span class="pill p-mut">Sem vigência</span>':c.low?'<span class="pill p-warn">Item com saldo baixo</span>':c.empV===0?'<span class="pill p-info">Sem pedidos ainda</span>':'<span class="pill p-ok">Em andamento</span>';
-  return `<tr class="click" onclick="openAta('${a.id}')"><td><b>${esc(org(a.org))}</b>${a.participantes?`<div class="small">+ ${a.participantes.length-1} órgão participante</div>`:''}</td><td>${esc(a.num)}<div class="small">${esc(a.pe)}</div></td><td>${dtf(a.vig)}${a.vigAprox?' <span class="small">(aprox.)</span>':''}<div class="small">${dv!=null?dv+' dias':''}</div></td><td class="num">${brl(c.regV)}</td><td class="num">${brl(c.empV)}</td><td class="num"><b>${brl(c.saldoV)}</b></td><td><div class="bar ${c.pct>=.8?'w':''}"><i style="width:${Math.min(100,c.pct*100)}%"></i></div><div class="small">${Math.round(c.pct*100)}% usado</div></td><td>${st}</td></tr>`}).join('')}
+  return `<tr class="click" onclick="openAta('${a.id}')"><td><b>${esc(org(a.org))}</b>${a.participantes?`<div class="small">+ ${a.participantes.length-1} órgão participante</div>`:''}</td><td>${esc(a.num)}<div class="small">${esc(a.pe)}${docsDe('ata',a.id).length?' · '+docsDe('ata',a.id).length+' anexo(s)':''}</div></td><td>${dtf(a.vig)}${a.vigAprox?' <span class="small">(aprox.)</span>':''}<div class="small">${dv!=null?dv+' dias':''}</div></td><td class="num">${brl(c.regV)}</td><td class="num">${brl(c.empV)}</td><td class="num"><b>${brl(c.saldoV)}</b></td><td><div class="bar ${c.pct>=.8?'w':''}"><i style="width:${Math.min(100,c.pct*100)}%"></i></div><div class="small">${Math.round(c.pct*100)}% usado</div></td><td>${st}</td></tr>`}).join('')}
  </tbody></table></div>`;
 }
 function openAta(id){
@@ -117,13 +117,14 @@ function openAta(id){
  ${a.itens.map(it=>{const k=itemCalc(it,U);return `<tr><td>${esc(it.n)}</td><td>${esc(it.desc)}</td><td class="num">${it.pu!=null?brl(it.pu):'—'}</td><td class="num">${it.reg!=null?nf(it.reg)+' '+it.unid:'—'}</td><td class="num">${it.reg!=null?nf(k.empQ):brl(k.empV)}</td><td class="num ${k.saldoQ<0?'est':''}">${k.saldoQ!=null?nf(k.saldoQ):'—'}</td><td class="num"><b>${brl(k.saldoV)}</b></td><td><div class="bar ${k.saldoQ<0?'b':k.pct>=.8?'w':''}"><i style="width:${Math.min(100,k.pct*100)}%"></i></div></td></tr>`}).join('')}
  </tbody></table>
  ${a.itens.some(it=>it.saldoFixo!=null)?`<p class="small">Linhas com "—" ainda não têm os itens cadastrados um a um; o sistema usa o saldo informado no e-mail de 11/12.</p>`:''}</div>
+ ${cardDocs('ata',a.id)}
  <div class="card"><h2>Empenhos desta ata <span class="c">${emps.length}</span></h2>
  ${emps.length?`<table><thead><tr><th>Empenho</th><th>Órgão</th><th>Data</th><th>Itens</th><th class="num">Valor</th><th>Entrega</th></tr></thead><tbody>${emps.map(e=>`<tr><td><b>${esc(e.num)}</b></td><td>${esc(org(e.org))}</td><td>${dtf(e.data)}</td><td>${e.linhas.filter(l=>l.item&&ITEM[l.item].ata===id).map(l=>`${nf(l.q)} × ${esc(l.desc)}${l.estimado?' <span class="est" title="quantidade deduzida pelo valor">*</span>':''}`).join('<br>')}</td><td class="num">${brl(empValor(e))}</td><td>${pillEnt(e.entrega)}</td></tr>`).join('')}</tbody></table>`:'<div class="empty">Nenhum empenho lançado ainda.</div>'}
  ${emps.some(e=>e.linhas.some(l=>l.estimado))?'<p class="small"><span class="est">*</span> quantidade deduzida pelo valor total, confirmar no documento.</p>':''}</div>
  <div class="card"><h2>E-mails e contatos</h2>
  ${mails.length?mails.map(m=>`<div style="margin-bottom:8px"><span class="pill ${m.tipo.startsWith('Cob')?'p-warn':'p-info'}">${esc(m.tipo)}</span> ${dtf(m.data)} ${m.hora} → ${esc(m.para)}<div class="small">${esc(m.assunto)} · ${esc(m.status)}</div></div>`).join(''):'<div class="empty">Nenhum e-mail registrado.</div>'}
  </div>`;
- openD();
+ openD();ligarDocs('ata',a.id,()=>{const t=$('drawer').scrollTop;openAta(id);$('drawer').scrollTop=t});
 }
 function pillEnt(s){return `<span class="pill ${s==='Entregue'?'p-ok':s==='Parcial'?'p-warn':s==='Pendente'?'p-bad':'p-mut'}">${s}</span>`}
 function openD(){$('drawer').classList.add('on');$('dbg').classList.add('on');$('drawer').scrollTop=0}
@@ -185,8 +186,9 @@ function openEmp(e){
  <div class="form" style="grid-template-columns:repeat(3,minmax(0,1fr));margin:0 0 12px"><label>Situação da entrega<select id="eEnt" ${podeEditar()?'':'disabled'}>${['A confirmar','Pendente','Parcial','Entregue'].map(x=>`<option ${x===e.entrega?'selected':''}>${x}</option>`).join('')}</select></label><label>Prazo de entrega<input id="ePz" type="date" value="${e.prazo||''}" ${podeEditar()?'':'disabled'}></label><label>Recebido por e-mail em<input type="date" value="${e.recebido||''}" disabled></label></div>
  ${c.map(x=>`<div class="res" style="background:${x.status==='Pago'?'var(--okb)':'var(--warnb)'}"><b>${esc(x.nfs||'Cobrança')}</b> · ${esc(x.status)}${x.valor?' · cobrado '+brl(x.valor):''}${x.cobrado?' em '+dtf(x.cobrado):''}${x.pago?' · pago em '+dtf(x.pago):''}${x.recebido?' · recebido '+brl(x.recebido):''}<div class="small">${esc(x.obs||'')}</div></div>`).join('')||'<div class="small">Nenhuma cobrança ligada a este empenho.</div>'}
  ${e.obs?`<p class="small">Observação: ${esc(e.obs)}</p>`:''}</div>
+ ${cardDocs('empenho',e._id)}
  <p class="small">Origem: ${esc(e.fonte)}</p>`;
- openD();
+ openD();ligarDocs('empenho',e._id,()=>{const t=$('drawer').scrollTop;openEmp(e);$('drawer').scrollTop=t});
  if(podeEditar()){$('eEnt').onchange=ev=>grava('empenhos',e._id,{entrega:ev.target.value}).then(()=>{e.entrega=ev.target.value;toast('Entrega atualizada');nav();if(state.page==='emp')emp()});
   $('ePz').onchange=ev=>grava('empenhos',e._id,{prazo_entrega:ev.target.value||null}).then(()=>{e.prazo=ev.target.value||null;toast('Prazo salvo')})}
 }
@@ -331,6 +333,7 @@ function openLic(id){
  ${passada&&!cot?`<div class="form" style="grid-template-columns:repeat(4,minmax(0,1fr));margin:12px 0 0"><label>Resultado<select id="lRs"><option value="">—</option>${['ganhou','parcial','perdeu','fracassada'].map(k=>`<option value="${k}" ${m.status===k?'selected':''}>${STN[k][1]}</option>`).join('')}</select></label><label>Valor ganho (R$)<input id="lVr" type="number" step="0.01" value="${m.valorRes??''}"></label></div>`:''}
  </div>
  ${l.cond.length||l.alertas.length?`<details class="card"><summary style="cursor:pointer;font-weight:600">Condições do edital e alertas (${l.cond.length} · ${l.alertas.length})</summary><div class="kv" style="margin-top:12px">${l.cond.map(([k,v])=>`<div>${esc(k)}</div><div>${esc(v)}</div>`).join('')}</div>${l.alertas.length?`<h2 style="margin-top:16px">Alertas</h2>${l.alertas.map(a=>`<div class="alert a-warn" style="cursor:default"><div class="ic">▲</div><div><b>Itens ${esc(a[0])}</b><div class="m">${esc(a[1])}</div></div></div>`).join('')}`:''}</details>`:''}
+ ${cardDocs('licitacao',l.id)}
  <div class="card" id="cotCard"></div>
  <p class="small">Arquivo de origem: ${esc(l.arquivo||'—')}</p>`;
  openD();
@@ -339,6 +342,7 @@ function openLic(id){
   if($('lEnv'))$('lEnv').onclick=async()=>{const r=respOpts().find(x=>x&&x!==USER.nome)||'Funcionária de cotação';const pz=l.prazo||(()=>{const d=new Date(l.data+'T12:00:00');d.setDate(d.getDate()-1);return isoLocal(d)})();
    l.status='cotando';l.resp=r;l.prazo=pz;await grava('licitacoes',l.id,{status:'cotando',responsavel:r,prazo_cotacao:pz});toast('Enviado para cotação: '+r);openLic(l.id);refresh(l)};
   if($('lRs')){$('lRs').onchange=e=>{setM(l,'status',e.target.value||'realizada');refresh(l)};$('lVr').onchange=e=>setM(l,'valorRes',e.target.value===''?null:+e.target.value)}}
+ ligarDocs('licitacao',l.id,()=>{const t=$('drawer').scrollTop;openLic(l.id);$('drawer').scrollTop=t});
  drawCot(l);
 }
 function refresh(){if(state.page==='agenda')agenda();if(state.page==='painel')painel();nav()}
@@ -497,3 +501,41 @@ async function equipe(){
 
 /* ================= início ================= */
 
+
+/* ================= Documentos anexados ================= */
+function docsDe(tipo,id){return (D.docs||[]).filter(d=>d.tipo===tipo&&d.ref_id===String(id)).sort((a,b)=>(b.enviado_em||'').localeCompare(a.enviado_em||''))}
+function kb(n){return n==null?'':n>1048576?(n/1048576).toFixed(1).replace('.',',')+' MB':Math.max(1,Math.round(n/1024))+' KB'}
+function cardDocs(tipo,id){const L=docsDe(tipo,id),ed=podeEditar();
+ return `<div class="card" id="docs_${tipo}"><h2>Documentos <span class="c">${L.length?L.length+' anexo'+(L.length>1?'s':''):'nenhum anexo'}</span></h2>
+ ${L.length?`<table><tbody>${L.map(d=>`<tr><td><a href="#" data-abrir="${d.id}"><b>${esc(d.nome)}</b></a><div class="small">${kb(d.tamanho)} · enviado em ${dtf((d.enviado_em||D.hoje).slice(0,10))}${d.enviado_por?' por '+esc(d.enviado_por):''}</div></td>
+  <td style="width:190px;text-align:right;white-space:nowrap"><button class="btn sec" style="padding:4px 10px" data-abrir="${d.id}">Abrir</button>${ed?` <button class="btn sec" style="padding:4px 10px;color:var(--bad)" data-apagar="${d.id}">Excluir</button>`:''}</td></tr>`).join('')}</tbody></table>`:''}
+ ${ed?`<div class="drop" data-drop="1" style="padding:18px;margin-top:${L.length?12:0}px"><b style="font-size:14px">Arraste os arquivos aqui</b>PDF, imagem, Word, Excel… ou <input type="file" multiple data-file="1"></div><div class="small" data-st="1"></div>`:''}</div>`}
+function ligarDocs(tipo,id,redesenha){
+ const box=$('docs_'+tipo);if(!box)return;
+ box.querySelectorAll('[data-abrir]').forEach(b=>b.onclick=ev=>{ev.preventDefault();abrirDoc(D.docs.find(d=>d.id===b.dataset.abrir))});
+ box.querySelectorAll('[data-apagar]').forEach(b=>b.onclick=async()=>{const d=D.docs.find(x=>x.id===b.dataset.apagar);
+  if(!confirm('Excluir o anexo "'+d.nome+'"? Ele sai do sistema para todos.'))return;
+  const r1=await sb.storage.from('documentos').remove([d.caminho]);if(r1.error){toast('Não excluiu: '+r1.error.message);return}
+  const r2=await sb.from('documentos').delete().eq('id',d.id);if(r2.error){toast('Não excluiu: '+r2.error.message);return}
+  D.docs=D.docs.filter(x=>x.id!==d.id);toast('Anexo excluído');redesenha()});
+ const dz=box.querySelector('[data-drop]');if(!dz)return;const fi=box.querySelector('[data-file]'),st=box.querySelector('[data-st]');
+ const envia=async fs=>{if(!fs.length)return;let ok=0;for(const f of fs){st.textContent=`Enviando ${f.name}…`;try{await enviarDoc(tipo,id,f);ok++}catch(e){toast('Não enviou '+f.name+': '+e.message)}}
+  toast(ok+' arquivo'+(ok>1?'s':'')+' anexado'+(ok>1?'s':''));redesenha()};
+ dz.ondragover=e=>{e.preventDefault();dz.classList.add('hover')};dz.ondragleave=()=>dz.classList.remove('hover');
+ dz.ondrop=e=>{e.preventDefault();dz.classList.remove('hover');envia([...e.dataTransfer.files])};fi.onchange=()=>envia([...fi.files]);
+}
+function slugArq(n){return n.normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[^A-Za-z0-9._-]+/g,'_').replace(/_+/g,'_').slice(-120)}
+async function enviarDoc(tipo,id,f){
+ const caminho=`${tipo}/${slugArq(String(id))}/${Date.now()}_${slugArq(f.name)}`;
+ const up=await sb.storage.from('documentos').upload(caminho,f,{contentType:f.type||'application/octet-stream',upsert:false});
+ if(up.error)throw up.error;
+ const {data,error}=await sb.from('documentos').insert([{tipo,ref_id:String(id),nome:f.name,caminho,tamanho:f.size}]).select();
+ if(error){await sb.storage.from('documentos').remove([caminho]);throw error}
+ (D.docs=D.docs||[]).push(data[0]);return data[0];
+}
+async function abrirDoc(d){
+ const w=window.open('','_blank');
+ const {data,error}=await sb.storage.from('documentos').createSignedUrl(d.caminho,600);
+ if(error){if(w)w.close();toast('Não abriu: '+error.message);return}
+ if(w)w.location=data.signedUrl;else location.href=data.signedUrl;
+}
