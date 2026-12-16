@@ -245,23 +245,6 @@ function orgs(){
 }
 
 /* ---------- Importar ---------- */
-function tipoArq(n){n=n.toLowerCase();if(/\.(xlsx|xls|csv)$/.test(n))return ['Planilha','Lê as linhas, padroniza órgãos e produtos e mostra o que vai entrar e o que está duplicado'];
- if(/empenho|\bne\b|nota_de|pedido/.test(n))return ['Nota de empenho','Extrai nº, órgão, itens, quantidades e valores, acha a ata e abate o saldo'];
- if(/ata|arp/.test(n))return ['Ata de registro de preços','Extrai vigência, órgãos participantes e itens com quantidade e preço'];
- if(/contrato/.test(n))return ['Contrato','Extrai vigência, itens e valores; vira um "contrato sem ata" com saldo próprio'];
- if(/edital|termo|tr\b/.test(n))return ['Edital','Cria a licitação na triagem com data da sessão, itens e exigências'];
- if(/nf|nota|danfe/.test(n))return ['Nota fiscal','Registra a entrega no empenho e abre a previsão de pagamento'];
- return ['Documento','A IA identifica o tipo pelo conteúdo e pede sua confirmação']}
-function imp(){
- $('main').innerHTML=`<h1>Importar arquivos</h1><p class="sub">Arraste editais, atas, empenhos, contratos, NFs ou planilhas. Na versão instalável a IA lê cada arquivo, preenche os campos e você só confere antes de salvar.</p>
- <div class="drop" id="drop"><b>Solte os arquivos aqui</b>PDF, Excel, imagem ou ZIP · vários de uma vez</div>
- <div class="card" style="margin-top:16px"><h2>Arquivos recebidos</h2><div id="fl"><div class="empty">Nenhum ainda. Teste com um PDF de empenho ou de ata do seu Downloads.</div></div></div>`;
- const dr=$('drop');
- dr.ondragover=e=>{e.preventDefault();dr.classList.add('hover')};dr.ondragleave=()=>dr.classList.remove('hover');
- dr.ondrop=e=>{e.preventDefault();dr.classList.remove('hover');const fs=[...e.dataTransfer.files];
-  $('fl').innerHTML=`<table><thead><tr><th>Arquivo</th><th>Tipo identificado</th><th>O que o sistema faz</th></tr></thead><tbody>${fs.map(f=>{const t=tipoArq(f.name);return `<tr><td>${esc(f.name)}<div class="small">${(f.size/1024).toFixed(0)} KB</div></td><td><span class="pill p-info">${t[0]}</span></td><td>${t[1]}</td></tr>`}).join('')}</tbody></table><p class="small">Protótipo: aqui o tipo é adivinhado pelo nome. Na versão final o conteúdo é lido de verdade.</p>`};
-}
-
 /* ================= AGENDA DE LICITAÇÕES ================= */
 let AG=[];
 const STATUS=[['edital','Edital baixado','p-mut'],['planilha','Planilha lançada','p-info'],['cotando','Em cotação','p-warn'],['cotado','Cotação concluída','p-ok'],['proposta','Proposta enviada','p-ok'],['realizada','Sessão realizada','p-mut'],['ganhou','Ganhou','p-ok'],['parcial','Ganhou parte','p-ok'],['perdeu','Perdeu','p-bad'],['fracassada','Fracassada / deserta','p-mut']];
