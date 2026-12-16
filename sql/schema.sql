@@ -312,3 +312,98 @@ drop policy if exists "docs enviar" on storage.objects;
 create policy "docs enviar" on storage.objects for insert to authenticated with check (bucket_id = 'documentos' and public.pode_editar());
 drop policy if exists "docs apagar" on storage.objects;
 create policy "docs apagar" on storage.objects for delete to authenticated using (bucket_id = 'documentos' and public.pode_editar());
+
+-- ---------- Propostas, pedidos e dados da empresa ----------
+create table if not exists public.empresa_config (
+  id         int primary key default 1 check (id = 1),
+  dados      jsonb not null default '{}'::jsonb,
+  atualizado_em timestamptz not null default now()
+);
+insert into public.empresa_config (id, dados) values (1, jsonb_build_object(
+  'razao','MED ESTETIC COMERCIO LTDA','fantasia','MED ESTETIC','cnpj','22.109.976/0001-30',
+  'endereco','Av. Sete de Setembro, 2451 Sala 1209 – Centro – Curitiba/PR','endereco_curto','Av. Sete de Setembro, 2451',
+  'cidade','Curitiba','telefone','(41) 98737-0578','email','licitacao@medestetic.com.br',
+  'validade_dias',120,'prazo_entrega','Conforme edital','vendedor','2 - TIANY',
+  'banco','','agencia','','conta','','rep_nome','','rep_cargo','Representante Legal','rep_cpf',''
+)) on conflict (id) do nothing;
+
+create table if not exists public.propostas (
+  id            uuid primary key default gen_random_uuid(),
+  numero        bigserial,
+  tipo          text not null default 'ajustada' check (tipo in ('ajustada','orcamento')),
+  licitacao_id  text references public.licitacoes(id) on delete set null,
+  orgao_id      text references public.orgaos(id),
+  destinatario  text,
+  edital        text,
+  objeto        text,
+  data          date not null default current_date,
+  validade_dias int,
+  prazo_entrega text,
+  observacoes   text,
+  status        text not null default 'Rascunho',
+  criado_por    text default (auth.jwt() ->> 'email'),
+  criado_em     timestamptz not null default now()
+);
+create table if not exists public.proposta_itens (
+  id           uuid primary key default gen_random_uuid(),
+  proposta_id  uuid not null references public.propostas(id) on delete cascade,
+  ordem        int,
+  item         text,
+  descricao    text,
+  marca        text,
+  anvisa       text,
+  unidade      text,
+  qtd          numeric(14,2),
+  valor_unit   numeric(14,4)
+);
+create index if not exists proposta_itens_p on public.proposta_itens(proposta_id);
+
+create table if not exists public.pedidos (
+  id             uuid primary key default gen_random_uuid(),
+  numero         bigserial,
+  tipo           text not null check (tipo in ('venda','compra')),
+  orgao_id       text references public.orgaos(id),
+  empenho_id     uuid references public.empenhos(id) on delete set null,
+  fornecedor     text,
+  contato        text,
+  data           date not null default current_date,
+  forma_pagamento text,
+  prazo_dias     int,
+  vendedor       text,
+  observacoes    text,
+  status         text not null default 'Aberto',
+  etapas         jsonb not null default '{}'::jsonb,   -- separado/conferido/liberado/faturado: {por, em}
+  criado_por     text default (auth.jwt() ->> 'email'),
+  criado_em      timestamptz not null default now()
+);
+create table if not exists public.pedido_itens (
+  id           uuid primary key default gen_random_uuid(),
+  pedido_id    uuid not null references public.pedidos(id) on delete cascade,
+  ordem        int,
+  codigo       text,
+  descricao    text,
+  unidade      text,
+  marca        text,
+  qtd          numeric(14,2),
+  valor_unit   numeric(14,4),
+  lote         text,
+  validade     date
+);
+create index if not exists pedido_itens_p on public.pedido_itens(pedido_id);
+
+do $$
+declare t text;
+begin
+  foreach t in array array['empresa_config','propostas','proposta_itens','pedidos','pedido_itens'] loop
+    execute format('alter table public.%I enable row level security', t);
+    execute format('drop policy if exists ler on public.%I', t);
+    execute format('create policy ler on public.%I for select to authenticated using (public.eh_equipe())', t);
+    execute format('drop policy if exists escrever on public.%I', t);
+    execute format('create policy escrever on public.%I for all to authenticated using (public.pode_editar()) with check (public.pode_editar())', t);
+    execute format('drop trigger if exists hist_%1$s on public.%1$s', t);
+    execute format('create trigger hist_%1$s after insert or update or delete on public.%1$s for each row execute function public.registra_historico()', t);
+  end loop;
+end $$;
+-- dados da empresa (banco, CPF): só o papel Licitação altera
+drop policy if exists escrever on public.empresa_config;
+create policy escrever on public.empresa_config for update to authenticated using (public.meu_papel() = 'lic') with check (public.meu_papel() = 'lic');

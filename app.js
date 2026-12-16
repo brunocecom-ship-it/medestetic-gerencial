@@ -53,13 +53,13 @@ function alertas(){
 }
 
 /* ---------- navegação ---------- */
-const PAGES=[['painel','Painel','◧'],['agenda','Agenda de licitações','◷'],['atas','Atas e saldo','▤'],['emp','Empenhos','▦'],['cob','Cobranças e e-mails','✉'],['org','Órgãos','⌂'],['rel','Relatórios','▥'],['imp','Importar arquivos','⇪'],['equipe','Equipe e acessos','☺']];
-const ROLES={lic:['painel','agenda','atas','emp','cob','org','rel','imp','equipe'],com:['painel','agenda','atas','cob','org','rel'],log:['painel','emp','rel','imp'],fin:['painel','emp','cob','org','rel'],cot:['agenda']};
+const PAGES=[['painel','Painel','◧'],['agenda','Agenda de licitações','◷'],['atas','Atas e saldo','▤'],['emp','Empenhos','▦'],['cob','Cobranças e e-mails','✉'],['org','Órgãos','⌂'],['prop','Propostas e pedidos','✎'],['rel','Relatórios','▥'],['imp','Importar arquivos','⇪'],['equipe','Equipe e acessos','☺']];
+const ROLES={lic:['painel','agenda','atas','emp','cob','org','prop','rel','imp','equipe'],com:['painel','agenda','atas','cob','org','prop','rel'],log:['painel','emp','prop','rel','imp'],fin:['painel','emp','cob','org','prop','rel'],cot:['agenda']};
 const state={page:'painel',role:'lic',empFiltro:'todos'};
 function nav(){const al=alertas().filter(a=>a.n==='bad').length;
  $('nav').innerHTML=PAGES.filter(p=>ROLES[state.role].includes(p[0])).map(p=>`<button class="${state.page===p[0]?'on':''}" onclick="go('${p[0]}')"><span>${p[2]}</span><span class="t">${p[1]}</span>${p[0]==='painel'&&al?`<span class="badge">${al}</span>`:''}</button>`).join('')+
  `<div class="note">Conectado como <b>${esc(USER.nome||'')}</b><br>${esc(USER.email||'')}<br><br><button class="btn sec" style="width:100%" onclick="sair()">Sair</button>${USER.papel==='lic'?'<br><br>Em <b>Ver como</b>, no topo, você vê o sistema com os olhos de cada papel.':''}</div>`}
-function go(p){state.page=p;nav();closeD&&closeD();({painel,agenda,atas,emp,cob,orgs,rel,imp,equipe}[p==='org'?'orgs':p])();window.scrollTo(0,0)}
+function go(p){state.page=p;nav();closeD&&closeD();({painel,agenda,atas,emp,cob,orgs,prop,rel,imp,equipe}[p==='org'?'orgs':p])();window.scrollTo(0,0)}
 $('role').onchange=e=>{if(USER.papel!=='lic')return;state.role=e.target.value;if(!ROLES[state.role].includes(state.page))state.page=ROLES[state.role][0];go(state.page)};
 
 /* ---------- Painel ---------- */
@@ -186,9 +186,11 @@ function openEmp(e){
  <div class="form" style="grid-template-columns:repeat(3,minmax(0,1fr));margin:0 0 12px"><label>Situação da entrega<select id="eEnt" ${podeEditar()?'':'disabled'}>${['A confirmar','Pendente','Parcial','Entregue'].map(x=>`<option ${x===e.entrega?'selected':''}>${x}</option>`).join('')}</select></label><label>Prazo de entrega<input id="ePz" type="date" value="${e.prazo||''}" ${podeEditar()?'':'disabled'}></label><label>Recebido por e-mail em<input type="date" value="${e.recebido||''}" disabled></label></div>
  ${c.map(x=>`<div class="res" style="background:${x.status==='Pago'?'var(--okb)':'var(--warnb)'}"><b>${esc(x.nfs||'Cobrança')}</b> · ${esc(x.status)}${x.valor?' · cobrado '+brl(x.valor):''}${x.cobrado?' em '+dtf(x.cobrado):''}${x.pago?' · pago em '+dtf(x.pago):''}${x.recebido?' · recebido '+brl(x.recebido):''}<div class="small">${esc(x.obs||'')}</div></div>`).join('')||'<div class="small">Nenhuma cobrança ligada a este empenho.</div>'}
  ${e.obs?`<p class="small">Observação: ${esc(e.obs)}</p>`:''}</div>
+ ${podeEditar()?`<div class="card" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><b style="margin-right:auto">Pedidos</b>${D.pedidos.filter(x=>x.empenho_id===e._id).map(x=>`<a href="#" data-ped="${x.id}">${x.tipo==='venda'?'Venda':'Compra'} nº ${x.numero} · ${esc(x.status)}</a>`).join(' · ')}<button class="btn sec" id="eGV">Gerar pedido de venda</button><button class="btn sec" id="eGC">Gerar pedido de compra</button></div>`:''}
  ${cardDocs('empenho',e._id)}
  <p class="small">Origem: ${esc(e.fonte)}</p>`;
- openD();ligarDocs('empenho',e._id,()=>{const t=$('drawer').scrollTop;openEmp(e);$('drawer').scrollTop=t});
+ openD();if($('eGV')){$('eGV').onclick=()=>novoPedido('venda',e._id);$('eGC').onclick=()=>novoPedido('compra',e._id);document.querySelectorAll('[data-ped]').forEach(a=>a.onclick=ev=>{ev.preventDefault();abrirPedido(a.dataset.ped)})}
+ ligarDocs('empenho',e._id,()=>{const t=$('drawer').scrollTop;openEmp(e);$('drawer').scrollTop=t});
  if(podeEditar()){$('eEnt').onchange=ev=>grava('empenhos',e._id,{entrega:ev.target.value}).then(()=>{e.entrega=ev.target.value;toast('Entrega atualizada');nav();if(state.page==='emp')emp()});
   $('ePz').onchange=ev=>grava('empenhos',e._id,{prazo_entrega:ev.target.value||null}).then(()=>{e.prazo=ev.target.value||null;toast('Prazo salvo')})}
 }
@@ -329,7 +331,7 @@ function openLic(id){
   <label>Cotar até<input id="lPz" type="date" value="${m.prazo||''}" ${cot?'disabled':''}></label>
   <label>Margem sobre o custo (%)<input id="lMg" type="number" step="1" value="${Math.round(m.margem*100)}" ${cot?'disabled':''}></label>
  </div>
- ${!cot&&!['cotando','cotado','proposta'].includes(m.status)&&l.itens.length&&!passada?`<div style="margin-top:12px"><button class="btn" id="lEnv">Enviar para a funcionária cotar</button></div>`:''}
+ <div style="margin-top:12px;display:flex;gap:10px;flex-wrap:wrap">${!cot&&!['cotando','cotado','proposta'].includes(m.status)&&l.itens.length&&!passada?`<button class="btn" id="lEnv">Enviar para a funcionária cotar</button>`:''}${!cot&&l.itens.length?`<button class="btn sec" id="lProp">Gerar proposta</button>`:''}${D.propostas.filter(x=>x.licitacao_id===l.id).map(x=>`<a href="#" data-prop="${x.id}" style="align-self:center">Proposta nº ${numDoc(x)} · ${esc(x.status)}</a>`).join(' ')}</div>
  ${passada&&!cot?`<div class="form" style="grid-template-columns:repeat(4,minmax(0,1fr));margin:12px 0 0"><label>Resultado<select id="lRs"><option value="">—</option>${['ganhou','parcial','perdeu','fracassada'].map(k=>`<option value="${k}" ${m.status===k?'selected':''}>${STN[k][1]}</option>`).join('')}</select></label><label>Valor ganho (R$)<input id="lVr" type="number" step="0.01" value="${m.valorRes??''}"></label></div>`:''}
  </div>
  ${l.cond.length||l.alertas.length?`<details class="card"><summary style="cursor:pointer;font-weight:600">Condições do edital e alertas (${l.cond.length} · ${l.alertas.length})</summary><div class="kv" style="margin-top:12px">${l.cond.map(([k,v])=>`<div>${esc(k)}</div><div>${esc(v)}</div>`).join('')}</div>${l.alertas.length?`<h2 style="margin-top:16px">Alertas</h2>${l.alertas.map(a=>`<div class="alert a-warn" style="cursor:default"><div class="ic">▲</div><div><b>Itens ${esc(a[0])}</b><div class="m">${esc(a[1])}</div></div></div>`).join('')}`:''}</details>`:''}
@@ -337,6 +339,7 @@ function openLic(id){
  <div class="card" id="cotCard"></div>
  <p class="small">Arquivo de origem: ${esc(l.arquivo||'—')}</p>`;
  openD();
+ if($('lProp'))$('lProp').onclick=()=>novaProposta(l.id);document.querySelectorAll('[data-prop]').forEach(a=>a.onclick=ev=>{ev.preventDefault();closeD();state.propTab='propostas';go('prop');abrirProposta(a.dataset.prop)});
  if(!cot){$('lSt').onchange=e=>{setM(l,'status',e.target.value);refresh(l)};$('lRe').onchange=e=>{setM(l,'resp',e.target.value);refresh(l)};$('lPz').onchange=e=>setM(l,'prazo',e.target.value);
   $('lMg').onchange=e=>{setM(l,'margem',(+e.target.value||0)/100);drawCot(l)};
   if($('lEnv'))$('lEnv').onclick=async()=>{const r=respOpts().find(x=>x&&x!==USER.nome)||'Funcionária de cotação';const pz=l.prazo||(()=>{const d=new Date(l.data+'T12:00:00');d.setDate(d.getDate()-1);return isoLocal(d)})();
