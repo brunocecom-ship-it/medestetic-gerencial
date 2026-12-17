@@ -15,6 +15,7 @@ async function todas(tabela, select='*', ordem){
 }
 
 /* Carrega tudo do banco e monta a mesma estrutura que as telas usam */
+function emailLogin(v){v=(v||'').trim();return v.includes('@')?v:v.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/\s+/g,'.')+'@gestor.medestetic.com.br'}
 async function carregar(){
   const [orgs,atas,itens,emps,eits,cobs,mails,lics,litens]=await Promise.all([
     todas('orgaos'),todas('atas'),todas('ata_itens','*','id'),todas('empenhos','*','data'),todas('empenho_itens'),
@@ -55,12 +56,12 @@ function telaLogin(msg){
   $('loginBox').innerHTML=`<div class="lbox"><div class="logo2">MED ESTETIC <small>Gestor de Licitações</small></div>
    <p class="sub" style="margin:4px 0 16px">Entre com o seu e-mail da equipe.</p>
    ${msg?`<div class="res" style="background:var(--warnb)">${msg}</div>`:''}
-   <form id="fLogin"><label>E-mail<input id="lgE" type="email" autocomplete="username" required></label>
+   <form id="fLogin"><label>E-mail ou usuário<input id="lgE" type="text" autocomplete="username" required></label>
    <label>Senha<input id="lgS" type="password" autocomplete="current-password" required minlength="6"></label>
    <button class="btn" style="width:100%;margin-top:6px">Entrar</button></form>
    <div class="small" style="margin-top:14px;display:flex;justify-content:space-between;gap:8px"><a href="#" id="lgNovo">Primeiro acesso: criar senha</a><a href="#" id="lgEsq">Esqueci a senha</a></div></div>`;
   $('fLogin').onsubmit=async e=>{e.preventDefault();
-    const {error}=await sb.auth.signInWithPassword({email:$('lgE').value.trim(),password:$('lgS').value});
+    const {error}=await sb.auth.signInWithPassword({email:emailLogin($('lgE').value),password:$('lgS').value});
     if(error) telaLogin(error.message.includes('Invalid')?'E-mail ou senha incorretos.':error.message.includes('not confirmed')?'Confirme o seu e-mail pelo link que o Supabase enviou e tente de novo.':esc(error.message));};
   $('lgNovo').onclick=async e=>{e.preventDefault();const em=$('lgE').value.trim(),pw=$('lgS').value;
     if(!em||pw.length<6){telaLogin('Para criar o acesso, preencha o e-mail e uma senha com pelo menos 6 caracteres e clique em "Primeiro acesso" de novo.');return}

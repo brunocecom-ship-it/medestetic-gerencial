@@ -407,3 +407,7 @@ end $$;
 -- dados da empresa (banco, CPF): só o papel Licitação altera
 drop policy if exists escrever on public.empresa_config;
 create policy escrever on public.empresa_config for update to authenticated using (public.meu_papel() = 'lic') with check (public.meu_papel() = 'lic');
+
+-- ===== Papel "ver" (sócios): veem tudo, não alteram nada =====
+alter table public.equipe drop constraint if exists equipe_papel_check;
+alter table public.equipe add constraint equipe_papel_check check (papel in ('lic','com','log','fin','cot','ver'));

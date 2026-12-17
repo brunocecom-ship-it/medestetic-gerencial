@@ -54,7 +54,7 @@ function alertas(){
 
 /* ---------- navegação ---------- */
 const PAGES=[['painel','Painel','◧'],['agenda','Agenda de licitações','◷'],['atas','Atas e saldo','▤'],['emp','Empenhos','▦'],['cob','Cobranças e e-mails','✉'],['org','Órgãos','⌂'],['prop','Propostas e pedidos','✎'],['rel','Relatórios','▥'],['imp','Importar arquivos','⇪'],['equipe','Equipe e acessos','☺']];
-const ROLES={lic:['painel','agenda','atas','emp','cob','org','prop','rel','imp','equipe'],com:['painel','agenda','atas','cob','org','prop','rel'],log:['painel','emp','prop','rel','imp'],fin:['painel','emp','cob','org','prop','rel'],cot:['agenda']};
+const ROLES={lic:['painel','agenda','atas','emp','cob','org','prop','rel','imp','equipe'],com:['painel','agenda','atas','cob','org','prop','rel'],log:['painel','emp','prop','rel','imp'],fin:['painel','emp','cob','org','prop','rel'],cot:['agenda'],ver:['painel','agenda','atas','emp','cob','org','prop','rel']};
 const state={page:'painel',role:'lic',empFiltro:'todos'};
 function nav(){const al=alertas().filter(a=>a.n==='bad').length;
  $('nav').innerHTML=PAGES.filter(p=>ROLES[state.role].includes(p[0])).map(p=>`<button class="${state.page===p[0]?'on':''}" onclick="go('${p[0]}')"><span>${p[2]}</span><span class="t">${p[1]}</span>${p[0]==='painel'&&al?`<span class="badge">${al}</span>`:''}</button>`).join('')+
@@ -473,13 +473,13 @@ async function equipe(){
  const {data,error}=await sb.from('equipe').select('*').order('criado_em');
  if(error){$('main').innerHTML=`<div class="res" style="background:var(--badb)">${esc(error.message)}</div>`;return}
  state.equipe=data;
- const NOMES={lic:'Licitação (administra)',com:'Comercial / Diretoria',log:'Logística',fin:'Financeiro',cot:'Cotação'};
+ const NOMES={lic:'Licitação (administra)',com:'Comercial / Diretoria',log:'Logística',fin:'Financeiro',cot:'Cotação',ver:'Sócios (só visualiza)'};
  $('main').innerHTML=`<h1>Equipe e acessos</h1><p class="sub">Só entra quem está nesta lista. A pessoa cria a própria senha em "Primeiro acesso" na tela de entrada, com o mesmo e-mail cadastrado aqui.</p>
  <div class="card" style="padding:6px 10px"><table><thead><tr><th>E-mail</th><th>Nome</th><th>Papel</th><th>Ativo</th></tr></thead><tbody>
  ${data.map((p,i)=>`<tr><td>${esc(p.email)}</td><td><input data-i="${i}" data-k="nome" value="${esc(p.nome||'')}"></td><td><select data-i="${i}" data-k="papel">${Object.entries(NOMES).map(([k,t])=>`<option value="${k}" ${k===p.papel?'selected':''}>${t}</option>`).join('')}</select></td><td><input type="checkbox" data-i="${i}" data-k="ativo" ${p.ativo?'checked':''}></td></tr>`).join('')}
  </tbody></table></div>
  <div class="card"><h2>Adicionar pessoa</h2><div class="form" style="grid-template-columns:2fr 1.4fr 1.4fr auto;align-items:end;margin:0"><label>E-mail<input id="qE" type="email"></label><label>Nome<input id="qN"></label><label>Papel<select id="qP">${Object.entries(NOMES).map(([k,t])=>`<option value="${k}" ${k==='cot'?'selected':''}>${t}</option>`).join('')}</select></label><button class="btn" id="qS">Adicionar</button></div>
- <p class="small">Papéis: Licitação vê e edita tudo e cadastra a equipe. Comercial, Logística e Financeiro editam o que é deles. Cotação vê só a agenda e preenche custo, marca e fornecedor dos itens enviados para ela.</p></div>`;
+ <p class="small">Papéis: Licitação vê e edita tudo e cadastra a equipe. Comercial, Logística e Financeiro editam o que é deles. Cotação vê só a agenda e preenche custo, marca e fornecedor dos itens enviados para ela. Sócios veem tudo, mas não alteram nada. Quem não tem e-mail entra pelo usuário (ex.: julio), que vira julio@gestor.medestetic.com.br.</p></div>`;
  document.querySelectorAll('[data-k]').forEach(el=>el.onchange=()=>{const p=data[+el.dataset.i],k=el.dataset.k,v=k==='ativo'?el.checked:el.value;
   grava('equipe',p.email,{[k]:v},'email').then(()=>{p[k]=v;toast('Equipe atualizada')})});
  $('qS').onclick=async()=>{const em=$('qE').value.trim().toLowerCase();if(!em)return;await insere('equipe',[{email:em,nome:$('qN').value.trim()||null,papel:$('qP').value}],false);toast('Pessoa adicionada');equipe()};
@@ -525,3 +525,18 @@ async function abrirDoc(d){
  if(error){if(w)w.close();toast('Não abriu: '+error.message);return}
  if(w)w.location=data.signedUrl;else location.href=data.signedUrl;
 }
+
+/* ---------- Sócios: só visualização (o banco já bloqueia; aqui só evita cliques que dariam erro) ---------- */
+(function(){
+ const so=()=>typeof USER!=='undefined'&&USER&&USER.papel==='ver';
+ const livre=/fechar|✕|lista|calend|copiar|baixar|pdf|word|excel|abrir|ver |filtr|propostas e|pedidos de|dados da empresa|anterior|próxim|hoje|relat|voltar|sair|‹|›|«|»/i;
+ const escreve=/registrar|lançar|nov[ao]|^\+|gravar|salvar|excluir|apagar|remover|enviar|marcar|anexar|importar|editar|concluir|gerar|criar|cadastrar|confirmar|aceitar|duplicar|cancelar pedido|separad|conferid|liberad|faturad|×/i;
+ const aviso=()=>toast('Seu acesso é só de visualização.');
+ document.addEventListener('click',e=>{if(!so())return;const b=e.target.closest('button,a,[data-ent],label.drop,.drop');if(!b)return;
+  const t=(b.innerText||b.title||'').trim();if(b.closest('#nav')||livre.test(t))return;
+  if(escreve.test(t)||b.matches('.drop,[data-ent],[data-del],[data-add]')){e.preventDefault();e.stopImmediatePropagation();aviso()}},true);
+ ['change','input'].forEach(ev=>document.addEventListener(ev,e=>{if(!so())return;const el=e.target;
+  if(el.closest('.drawer,#drawer,#modal,#mbox')&&!el.closest('[data-filtro]')&&el.type!=='search'){e.stopImmediatePropagation();if(ev==='change'){aviso();if(el.type==='file')el.value=''}}},true));
+ const st=document.createElement('style');st.textContent='body.ro .drop{display:none}body.ro .drawer input:not([type=search]),body.ro .drawer select,body.ro .drawer textarea,body.ro #drawer input:not([type=search]),body.ro #drawer select,body.ro #drawer textarea{pointer-events:none;background:#f4f6f9}';document.head.appendChild(st);
+ setInterval(()=>document.body.classList.toggle('ro',!!so()),800);
+})();
